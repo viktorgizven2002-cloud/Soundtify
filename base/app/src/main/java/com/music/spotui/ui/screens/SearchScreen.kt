@@ -316,14 +316,14 @@ fun SumUpSearchScreen(
             }
             items(mixed.size) { i ->
                 when (val row = mixed[i]) {
-                    is SearchRow.Song -> {
-                        val content: @Composable () -> Unit = {
-                            SearchSongRow(row.song, searchViewModel, onPlayed = {
-                                recordRecent(row.song.toRecentItem())
-                            }, onLongClick = if (row.song.source == "soundcloud") null else ({ menuSong = row.song }))
-                        }
-                        if (row.song.source == "soundcloud") content()
-                        else com.music.spotui.ui.components.SwipeToQueue(row.song) { content() }
+                    is SearchRow.Song -> if (row.song.source == "soundcloud") {
+                        SearchSongRow(row.song, searchViewModel, onPlayed = {
+                            recordRecent(row.song.toRecentItem())
+                        })
+                    } else com.music.spotui.ui.components.SwipeToQueue(row.song) {
+                        SearchSongRow(row.song, searchViewModel, onPlayed = {
+                            recordRecent(row.song.toRecentItem())
+                        }, onLongClick = { menuSong = row.song })
                     }
                     is SearchRow.Artist -> SearchArtistRow(row.artist) {
                         recordRecent(com.music.spotui.data.preferences.RecentItem(
