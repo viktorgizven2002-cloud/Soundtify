@@ -36,6 +36,7 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
     }
 
     private var searchJob: Job? = null
+    private var soundcloudJob: Job? = null
 
     /** What is typed and the chip picked: kept here so they are still there back from a result. */
     var query by androidx.compose.runtime.mutableStateOf("")
@@ -74,31 +75,75 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
         }
     }
 
+    fun playSoundcloud(song: SongsModel) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { com.music.spotui.data.soundcloud.Soundcloud.play(song) }
+        }
+    }
+
+    enum class AudioProvider { Spotify, SoundCloud }
+    var provider by androidx.compose.runtime.mutableStateOf(AudioProvider.Spotify)
+        private set
+
+    fun changeProvider(next: AudioProvider) {
+        if (provider == next) return
+        provider = next
+        filter = com.music.spotui.ui.screens.SearchFilter.Top
+        if (query.isNotBlank()) search(query)
+    }
+
     fun search(query: String) {
         this.query = query
         searchJob?.cancel()
-        // Typed again lately (back to a shorter text, a retyped word): the results of then, at once.
-        RecentSearches.get(query)?.let { cached ->
-            _results.value = Response.Success(cached)
-            _songs.value = Response.Success(cached.songs)
-            return
-        }
-        searchJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(300) // the debounce: a result per pause in typing, not per letter
-            var last: SearchResults? = null
-            repository.searchEverything(query).collect { result ->
-                // While the next results load, the last ones stay on screen.
-                val keep = result is Response.Loading && (_results.value as? Response.Success)?.data?.let { it != SearchResults() } == true
-                if (!keep) _results.value = result
-                if (result is Response.Success) last = result.data
-                // Keep the legacy songs flow in sync for any remaining consumers.
-                _songs.value = when (result) {
-                    is Response.Success -> Response.Success(result.data.songs)
-                    is Response.Error -> Response.Error(result.error)
-                    is Response.Loading -> Response.Loading()
+        soundcloudJob?.cancel()
+        val cached = if (provider == AudioProvider.Spotify) RecentSearches.get(query) else null
+        if (provider == AudioProvider.SoundCloud) {
+            _results.value = Response.Loading()
+            _songs.value = Response.Loading()
+            soundcloudJob = viewModelScope.launch(Dispatchers.IO) {
+                val tracks = com.music.spotui.data.soundcloud.Soundcloud.search(query)
+                if (provider == AudioProvider.SoundCloud &&
+                    this@SearchViewModel.query.trim().equals(query.trim(), ignoreCase = true)) {
+                    val onlySoundCloud = SearchResults(songs = tracks.filter { it.source == "soundcloud" })
+                    _results.value = Response.Success(onlySoundCloud)
+                    _songs.value = Response.Success(onlySoundCloud.songs)
                 }
             }
-            // Only a search that ran to its end (not one cut by the next letter, nor an error) is remembered.
+            return
+        }
+
+        if (cached != null) {
+            _results.value = Response.Success(cached.copy(songs = cached.songs.filterNot { it.source == "soundcloud" }))
+            _songs.value = Response.Success(cached.songs.filterNot { it.source == "soundcloud" })
+            return
+        }
+        _results.value = Response.Loading()
+        _songs.value = Response.Loading()
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(300)
+            var last: SearchResults? = null
+            repository.searchEverything(query).collect { result ->
+                if (provider != AudioProvider.Spotify ||
+                    !this@SearchViewModel.query.trim().equals(query.trim(), ignoreCase = true)) return@collect
+                when (result) {
+                    is Response.Success -> {
+                        val spotifyOnly = result.data.copy(songs = result.data.songs.filterNot { it.source == "soundcloud" })
+                        _results.value = Response.Success(spotifyOnly)
+                        _songs.value = Response.Success(spotifyOnly.songs)
+                        last = spotifyOnly
+                    }
+                    is Response.Error -> {
+                        _results.value = result
+                        _songs.value = Response.Error(result.error)
+                    }
+                    is Response.Loading -> {
+                        if (last == null) {
+                            _results.value = Response.Loading()
+                            _songs.value = Response.Loading()
+                        }
+                    }
+                }
+            }
             last?.let { RecentSearches.put(query, it) }
         }
     }

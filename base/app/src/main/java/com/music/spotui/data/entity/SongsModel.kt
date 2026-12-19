@@ -41,6 +41,8 @@ data class SongsModel(
      * Empty outside playlists and in older caches.
      */
     val rowUid : String = "",
+    /** Non-Spotify provider; empty for ordinary Spotify tracks. */
+    val source : String = "",
 ){
     constructor() : this(-1 ,"" ,"" ,"" ,"" ,"", "")
 

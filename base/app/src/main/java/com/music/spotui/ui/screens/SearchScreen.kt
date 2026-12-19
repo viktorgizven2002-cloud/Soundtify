@@ -300,7 +300,10 @@ fun SumUpSearchScreen(
                     }
                 }
             }
-            item { SearchFilterChips(filter) { searchViewModel.filter = it } }
+            item { AudioProviderSelector(searchViewModel.provider) { searchViewModel.changeProvider(it) } }
+            if (searchViewModel.provider == SearchViewModel.AudioProvider.Spotify) {
+                item { SearchFilterChips(filter) { searchViewModel.filter = it } }
+            }
             // Loading, nothing found and a failure each say what they are (never an empty page).
             if (filter != SearchFilter.Profiles && mixed.isEmpty() && results.shows.isEmpty() && results.episodes.isEmpty()) item {
                 SearchStatus(text, loading, failed) { searchViewModel.retry() }
@@ -316,7 +319,11 @@ fun SumUpSearchScreen(
             }
             items(mixed.size) { i ->
                 when (val row = mixed[i]) {
-                    is SearchRow.Song -> com.music.spotui.ui.components.SwipeToQueue(row.song) {
+                    is SearchRow.Song -> if (row.song.source == "soundcloud") {
+                        SearchSongRow(row.song, searchViewModel, onPlayed = {
+                            recordRecent(row.song.toRecentItem())
+                        })
+                    } else com.music.spotui.ui.components.SwipeToQueue(row.song) {
                         SearchSongRow(row.song, searchViewModel, onPlayed = {
                             recordRecent(row.song.toRecentItem())
                         }, onLongClick = { menuSong = row.song })
@@ -390,6 +397,37 @@ fun SumUpSearchScreen(
             }
         }
 
+    }
+}
+
+@Composable
+private fun AudioProviderSelector(
+    selected: SearchViewModel.AudioProvider,
+    onSelect: (SearchViewModel.AudioProvider) -> Unit,
+) {
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+    ) {
+        items(SearchViewModel.AudioProvider.entries.size) { index ->
+            val provider = SearchViewModel.AudioProvider.entries[index]
+            val active = provider == selected
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.height(34.dp).clip(RoundedCornerShape(18.dp))
+                    .background(if (active) AppAccent else tone(0xFF2A2A2A))
+                    .pressable(0.96f) { onSelect(provider) }
+                    .padding(horizontal = 16.dp),
+            ) {
+                Text(
+                    if (provider == SearchViewModel.AudioProvider.SoundCloud) "SoundCloud" else "Spotify",
+                    color = if (active) Color.Black else AppText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
     }
 }
 
@@ -560,7 +598,10 @@ fun SearchSongRow(
     onLongClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val isLiked = com.music.spotui.di.rememberTrackSaved(song)
+    val isLiked = if (song.source == "soundcloud") {
+        com.music.spotui.data.soundcloud.SoundcloudFavorites.state[song.url]
+            ?: remember(song.url) { mutableStateOf(com.music.spotui.data.soundcloud.SoundcloudFavorites.isSaved(song.url)) }.value
+    } else com.music.spotui.di.rememberTrackSaved(song)
     val currentPlayingIndicatorColor =
         if (song.id == searchViewModel.currentSongId.value) Color(AppPalette.toArgb()) else AppText
 
@@ -580,8 +621,12 @@ fun SearchSongRow(
                     onPlayed()
                     // Start a radio from the tapped track (queue = this song + Spotify
                     // recommendations) rather than queuing the whole search list.
-                    searchViewModel.startRadioFromSong(song)
-                    SongPlayer.playSong(song.url, context, songs = listOf(song), alone = true)
+                    if (song.source == "soundcloud") {
+                        searchViewModel.playSoundcloud(song)
+                    } else {
+                        searchViewModel.startRadioFromSong(song)
+                        SongPlayer.playSong(song.url, context, songs = listOf(song), alone = true)
+                    }
                 },
             ),
     ) {
@@ -602,7 +647,12 @@ fun SearchSongRow(
                 contentDescription = "",
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = song.title, color = currentPlayingIndicatorColor, fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = song.title, color = currentPlayingIndicatorColor, fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (song.source == "soundcloud") {
+                        Text(" ☁≋", color = Color(0xFF00C853), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                     com.music.spotui.ui.components.LyricsBadge(song, size = 13.dp)
                     if (song.explicit) { com.music.spotui.ui.screens.ExplicitBadge(); androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp)) }
@@ -612,8 +662,12 @@ fun SearchSongRow(
         }
 
 com.music.spotui.ui.screens.AddButton(song = { song }, liked = isLiked, size = 22.dp) {
-                    // Spotify library, per track (not the now-playing like state).
-                    com.music.spotui.di.SongPlayer.setTrackSaved(song.spotifyTrackId, !isLiked)
+                    if (song.source == "soundcloud") {
+                        com.music.spotui.data.soundcloud.SoundcloudFavorites.set(song, !isLiked)
+                    } else {
+                        // Spotify library, per track (not the now-playing like state).
+                        com.music.spotui.di.SongPlayer.setTrackSaved(song.spotifyTrackId, !isLiked)
+                    }
         }
     }
 }
