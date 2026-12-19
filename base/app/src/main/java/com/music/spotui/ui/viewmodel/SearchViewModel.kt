@@ -75,6 +75,12 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
         }
     }
 
+    fun playSoundcloud(song: SongsModel) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { com.music.spotui.data.soundcloud.Soundcloud.play(song) }
+        }
+    }
+
     fun search(query: String) {
         this.query = query
         searchJob?.cancel()
