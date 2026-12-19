@@ -81,4 +81,5 @@
     <string name="save_queue_include_current">Включить текущий трек</string>
     <string name="save_queue_include_upcoming">Включить предстоящий контекст</string>
     <string name="save_queue_track_count">Будет сохранено треков: %1$d</string>
+    <string name="search_filter_soundcloud">SoundCloud</string>
 </resources>
