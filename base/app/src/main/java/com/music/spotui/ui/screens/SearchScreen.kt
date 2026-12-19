@@ -300,7 +300,10 @@ fun SumUpSearchScreen(
                     }
                 }
             }
-            item { SearchFilterChips(filter) { searchViewModel.filter = it } }
+            item { AudioProviderSelector(searchViewModel.provider) { searchViewModel.setProvider(it) } }
+            if (searchViewModel.provider == SearchViewModel.AudioProvider.Spotify) {
+                item { SearchFilterChips(filter) { searchViewModel.filter = it } }
+            }
             // Loading, nothing found and a failure each say what they are (never an empty page).
             if (filter != SearchFilter.Profiles && mixed.isEmpty() && results.shows.isEmpty() && results.episodes.isEmpty()) item {
                 SearchStatus(text, loading, failed) { searchViewModel.retry() }
@@ -394,6 +397,37 @@ fun SumUpSearchScreen(
             }
         }
 
+    }
+}
+
+@Composable
+private fun AudioProviderSelector(
+    selected: SearchViewModel.AudioProvider,
+    onSelect: (SearchViewModel.AudioProvider) -> Unit,
+) {
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+    ) {
+        items(SearchViewModel.AudioProvider.entries.size) { index ->
+            val provider = SearchViewModel.AudioProvider.entries[index]
+            val active = provider == selected
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.height(34.dp).clip(RoundedCornerShape(18.dp))
+                    .background(if (active) AppAccent else tone(0xFF2A2A2A))
+                    .pressable(0.96f) { onSelect(provider) }
+                    .padding(horizontal = 16.dp),
+            ) {
+                Text(
+                    if (provider == SearchViewModel.AudioProvider.SoundCloud) "SoundCloud" else "Spotify",
+                    color = if (active) Color.Black else AppText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
     }
 }
 
