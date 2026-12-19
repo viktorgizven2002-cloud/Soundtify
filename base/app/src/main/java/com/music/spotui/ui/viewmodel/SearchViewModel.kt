@@ -110,6 +110,7 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
                             val merged = current.copy(songs = current.songs.filterNot { it.source == "soundcloud" } + external)
                             _results.value = Response.Success(merged)
                             _songs.value = Response.Success(merged.songs)
+                            last = merged
                             RecentSearches.put(query, merged)
                         }
                     }
