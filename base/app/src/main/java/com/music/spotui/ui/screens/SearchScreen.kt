@@ -481,7 +481,6 @@ enum class SearchFilter(@androidx.annotation.StringRes val label: Int) {
     Playlists(R.string.assisted_curation_search_filter_playlists),
     Podcasts(R.string.assisted_curation_search_filter_podcasts),
     Profiles(R.string.search_filter_profiles),
-    SoundCloud(R.string.search_filter_soundcloud),
 }
 
 private fun filterSearchResults(results: SearchResults, filter: SearchFilter): List<SearchRow> = when (filter) {
@@ -490,7 +489,6 @@ private fun filterSearchResults(results: SearchResults, filter: SearchFilter): L
     SearchFilter.Artists -> results.artists.map { SearchRow.Artist(it) }
     SearchFilter.Albums -> results.albums.map { SearchRow.Album(it) }
     SearchFilter.Playlists -> results.playlists.map { SearchRow.Playlist(it) }
-    SearchFilter.SoundCloud -> results.songs.filter { it.source == "soundcloud" }.map { SearchRow.Song(it) }
     SearchFilter.Podcasts, SearchFilter.Profiles -> emptyList()
 }
 
