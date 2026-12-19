@@ -413,7 +413,7 @@ class ContextViewModel(
     private fun refreshSaved(p: ContextPageModel) = viewModelScope.launch {
         if (p.type == "liked" || p.type == "liked-artist") {
             // Everything here is liked by definition.
-            savedUris.value = p.tracks.map { "spotify:track:${it.spotifyTrackId}" }.toSet()
+            savedUris.value = p.tracks.filter { it.source != "soundcloud" && it.spotifyTrackId.isNotBlank() }.map { "spotify:track:${it.spotifyTrackId}" }.toSet()
             return@launch
         }
         val uris = p.tracks.mapNotNull { s -> s.spotifyTrackId.takeIf { it.isNotBlank() }?.let { "spotify:track:$it" } } + p.uri
@@ -656,7 +656,7 @@ class ContextViewModel(
         // B26: keep the list's own name — the player header falls back to it when Spotify's
         // context label comes back blank (it then showed the album's name).
         SongPlayer.registerContextName(p.uri, p.name)
-        if (p.type == "liked" || p.type == "liked-artist") SongPlayer.registerLikedSongs(p.tracks.map { it.url })
+        if (p.type == "liked" || p.type == "liked-artist") SongPlayer.registerLikedSongs(p.tracks.filter { it.source != "soundcloud" }.map { it.url })
         // Sorted by the user: Spotify plays the list in that order, not the playlist's. An
         // artist's liked songs are a part of Liked Songs: always given, so only they play.
         val order = if (sort.isCustom && p.type != "liked-artist" && !forceOrder) null
