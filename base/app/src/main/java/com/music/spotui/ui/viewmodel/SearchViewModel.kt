@@ -81,49 +81,65 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
         }
     }
 
+    enum class AudioProvider { Spotify, SoundCloud }
+    var provider by androidx.compose.runtime.mutableStateOf(AudioProvider.Spotify)
+        private set
+
+    fun setProvider(next: AudioProvider) {
+        if (provider == next) return
+        provider = next
+        if (query.isNotBlank()) search(query)
+    }
+
     fun search(query: String) {
         this.query = query
         searchJob?.cancel()
         soundcloudJob?.cancel()
-        // Typed again lately (back to a shorter text, a retyped word): the results of then, at once.
-        val cached = RecentSearches.get(query)
-        if (cached != null) {
-            _results.value = Response.Success(cached)
-            _songs.value = Response.Success(cached.songs)
-        } else {
+        val cached = if (provider == AudioProvider.Spotify) RecentSearches.get(query) else null
+        if (provider == AudioProvider.SoundCloud) {
             _results.value = Response.Loading()
-        }
-        // SoundCloud must run even when Spotify results are served from cache.
-        // Otherwise a cached Spotify-only response silently skips the external search.
-        soundcloudJob = viewModelScope.launch(Dispatchers.IO) {
-            val external = com.music.spotui.data.soundcloud.Soundcloud.search(query)
-            if (this@SearchViewModel.query.trim().equals(query.trim(), ignoreCase = true)) {
-                val current = (_results.value as? Response.Success)?.data ?: cached ?: SearchResults()
-                val merged = current.copy(songs = current.songs.filterNot { it.source == "soundcloud" } + external)
-                _results.value = Response.Success(merged)
-                _songs.value = Response.Success(merged.songs)
-                if (merged != SearchResults()) RecentSearches.put(query, merged)
+            _songs.value = Response.Loading()
+            soundcloudJob = viewModelScope.launch(Dispatchers.IO) {
+                val tracks = com.music.spotui.data.soundcloud.Soundcloud.search(query)
+                if (provider == AudioProvider.SoundCloud &&
+                    this@SearchViewModel.query.trim().equals(query.trim(), ignoreCase = true)) {
+                    val onlySoundCloud = SearchResults(songs = tracks.filter { it.source == "soundcloud" })
+                    _results.value = Response.Success(onlySoundCloud)
+                    _songs.value = Response.Success(onlySoundCloud.songs)
+                }
             }
+            return
         }
-        if (cached != null) return
+
+        if (cached != null) {
+            _results.value = Response.Success(cached.copy(songs = cached.songs.filterNot { it.source == "soundcloud" }))
+            _songs.value = Response.Success(cached.songs.filterNot { it.source == "soundcloud" })
+            return
+        }
+        _results.value = Response.Loading()
+        _songs.value = Response.Loading()
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             delay(300)
             var last: SearchResults? = null
             repository.searchEverything(query).collect { result ->
-                val existing = (_results.value as? Response.Success)?.data
+                if (provider != AudioProvider.Spotify ||
+                    !this@SearchViewModel.query.trim().equals(query.trim(), ignoreCase = true)) return@collect
                 when (result) {
                     is Response.Success -> {
-                        val soundcloud = existing?.songs?.filter { it.source == "soundcloud" }.orEmpty()
-                        val merged = result.data.copy(songs = result.data.songs.filterNot { it.source == "soundcloud" } + soundcloud)
-                        _results.value = Response.Success(merged)
-                        _songs.value = Response.Success(merged.songs)
-                        last = merged
+                        val spotifyOnly = result.data.copy(songs = result.data.songs.filterNot { it.source == "soundcloud" })
+                        _results.value = Response.Success(spotifyOnly)
+                        _songs.value = Response.Success(spotifyOnly.songs)
+                        last = spotifyOnly
                     }
                     is Response.Error -> {
-                        if (existing?.songs?.any { it.source == "soundcloud" } != true) _results.value = result
+                        _results.value = result
+                        _songs.value = result
                     }
                     is Response.Loading -> {
-                        if (existing?.songs?.any { it.source == "soundcloud" } != true) _results.value = result
+                        if (last == null) {
+                            _results.value = Response.Loading()
+                            _songs.value = Response.Loading()
+                        }
                     }
                 }
             }
