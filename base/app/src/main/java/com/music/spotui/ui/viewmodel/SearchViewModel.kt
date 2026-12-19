@@ -85,7 +85,7 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
     var provider by androidx.compose.runtime.mutableStateOf(AudioProvider.Spotify)
         private set
 
-    fun setProvider(next: AudioProvider) {
+    fun changeProvider(next: AudioProvider) {
         if (provider == next) return
         provider = next
         filter = com.music.spotui.ui.screens.SearchFilter.Top
