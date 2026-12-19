@@ -91,38 +91,40 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
             _songs.value = Response.Success(cached.songs)
             return
         }
+        _results.value = Response.Loading()
+        // SoundCloud must search independently: Spotify may fail, be rate-limited,
+        // or return no tracks. Its results must still appear in the same list.
+        soundcloudJob = viewModelScope.launch(Dispatchers.IO) {
+            val external = com.music.spotui.data.soundcloud.Soundcloud.search(query)
+            if (this@SearchViewModel.query.trim().equals(query.trim(), ignoreCase = true)) {
+                val current = (_results.value as? Response.Success)?.data ?: SearchResults()
+                val merged = current.copy(songs = current.songs.filterNot { it.source == "soundcloud" } + external)
+                _results.value = Response.Success(merged)
+                _songs.value = Response.Success(merged.songs)
+                if (merged != SearchResults()) RecentSearches.put(query, merged)
+            }
+        }
         searchJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(300) // the debounce: a result per pause in typing, not per letter
+            delay(300)
             var last: SearchResults? = null
             repository.searchEverything(query).collect { result ->
-                // While the next results load, the last ones stay on screen.
-                val keep = result is Response.Loading && (_results.value as? Response.Success)?.data?.let { it != SearchResults() } == true
-                if (!keep) _results.value = result
-                if (result is Response.Success) {
-                    last = result.data
-                    // SoundCloud is merged into existing song rows without using Spotify IDs.
-                    val spotifyResults = result.data
-                    soundcloudJob?.cancel()
-                    soundcloudJob = viewModelScope.launch(Dispatchers.IO) {
-                        val external = com.music.spotui.data.soundcloud.Soundcloud.search(query)
-                        if (this@SearchViewModel.query.trim() == query.trim()) {
-                            val current = (_results.value as? Response.Success)?.data ?: spotifyResults
-                            val merged = current.copy(songs = current.songs.filterNot { it.source == "soundcloud" } + external)
-                            _results.value = Response.Success(merged)
-                            _songs.value = Response.Success(merged.songs)
-                            last = merged
-                            RecentSearches.put(query, merged)
-                        }
+                val existing = (_results.value as? Response.Success)?.data
+                when (result) {
+                    is Response.Success -> {
+                        val soundcloud = existing?.songs?.filter { it.source == "soundcloud" }.orEmpty()
+                        val merged = result.data.copy(songs = result.data.songs.filterNot { it.source == "soundcloud" } + soundcloud)
+                        _results.value = Response.Success(merged)
+                        _songs.value = Response.Success(merged.songs)
+                        last = merged
+                    }
+                    is Response.Error -> {
+                        if (existing?.songs?.any { it.source == "soundcloud" } != true) _results.value = result
+                    }
+                    is Response.Loading -> {
+                        if (existing?.songs?.any { it.source == "soundcloud" } != true) _results.value = result
                     }
                 }
-                // Keep the legacy songs flow in sync for any remaining consumers.
-                _songs.value = when (result) {
-                    is Response.Success -> Response.Success(result.data.songs)
-                    is Response.Error -> Response.Error(result.error)
-                    is Response.Loading -> Response.Loading()
-                }
             }
-            // Only a search that ran to its end (not one cut by the next letter, nor an error) is remembered.
             last?.let { RecentSearches.put(query, it) }
         }
     }
