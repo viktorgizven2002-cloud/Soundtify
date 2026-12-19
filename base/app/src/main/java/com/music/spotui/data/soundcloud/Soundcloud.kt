@@ -122,8 +122,9 @@ object SoundcloudFavorites {
         val prefs = Graph.app.getSharedPreferences(PREFS, 0)
         val urls = prefs.getStringSet(KEY, emptySet()).orEmpty()
         return urls.mapNotNull { url ->
+            val raw = prefs.getString("track_" + url.hashCode(), null) ?: return@mapNotNull null
             runCatching {
-                val data = org.json.JSONObject(prefs.getString("track_" + url.hashCode(), null) ?: return@mapNotNull null)
+                val data = org.json.JSONObject(raw)
                 SongsModel(
                     id = url.hashCode() and 0x7fffffff,
                     title = data.optString("title"),
