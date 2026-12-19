@@ -300,7 +300,7 @@ fun SumUpSearchScreen(
                     }
                 }
             }
-            item { AudioProviderSelector(searchViewModel.provider) { searchViewModel.setProvider(it) } }
+            item { AudioProviderSelector(searchViewModel.provider) { searchViewModel.changeProvider(it) } }
             if (searchViewModel.provider == SearchViewModel.AudioProvider.Spotify) {
                 item { SearchFilterChips(filter) { searchViewModel.filter = it } }
             }
