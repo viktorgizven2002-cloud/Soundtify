@@ -36,6 +36,7 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
     }
 
     private var searchJob: Job? = null
+    private var soundcloudJob: Job? = null
 
     /** What is typed and the chip picked: kept here so they are still there back from a result. */
     var query by androidx.compose.runtime.mutableStateOf("")
@@ -77,6 +78,7 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
     fun search(query: String) {
         this.query = query
         searchJob?.cancel()
+        soundcloudJob?.cancel()
         // Typed again lately (back to a shorter text, a retyped word): the results of then, at once.
         RecentSearches.get(query)?.let { cached ->
             _results.value = Response.Success(cached)
@@ -90,7 +92,22 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
                 // While the next results load, the last ones stay on screen.
                 val keep = result is Response.Loading && (_results.value as? Response.Success)?.data?.let { it != SearchResults() } == true
                 if (!keep) _results.value = result
-                if (result is Response.Success) last = result.data
+                if (result is Response.Success) {
+                    last = result.data
+                    // SoundCloud is merged into existing song rows without using Spotify IDs.
+                    val spotifyResults = result.data
+                    soundcloudJob?.cancel()
+                    soundcloudJob = viewModelScope.launch(Dispatchers.IO) {
+                        val external = com.music.spotui.data.soundcloud.Soundcloud.search(query)
+                        if (this@SearchViewModel.query.trim() == query.trim()) {
+                            val current = (_results.value as? Response.Success)?.data ?: spotifyResults
+                            val merged = current.copy(songs = current.songs.filterNot { it.source == "soundcloud" } + external)
+                            _results.value = Response.Success(merged)
+                            _songs.value = Response.Success(merged.songs)
+                            RecentSearches.put(query, merged)
+                        }
+                    }
+                }
                 // Keep the legacy songs flow in sync for any remaining consumers.
                 _songs.value = when (result) {
                     is Response.Success -> Response.Success(result.data.songs)
