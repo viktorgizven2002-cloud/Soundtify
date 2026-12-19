@@ -612,7 +612,7 @@ fun SearchSongRow(
                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(text = song.title, color = currentPlayingIndicatorColor, fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     if (song.source == "soundcloud") {
-                        Text(" ●", color = Color(0xFFFF5500), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(" ☁≋", color = Color(0xFF00C853), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
