@@ -134,7 +134,7 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
                     }
                     is Response.Error -> {
                         _results.value = result
-                        _songs.value = result
+                        _songs.value = Response.Error(result.error)
                     }
                     is Response.Loading -> {
                         if (last == null) {
