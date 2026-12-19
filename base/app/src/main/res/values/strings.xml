@@ -94,4 +94,5 @@
     <string name="restart_app_icon_title" tools:ignore="MissingTranslation">Restart app?</string>
     <string name="restart_app_icon_message" tools:ignore="MissingTranslation">Restart Potify now to update the app icon on your home screen launcher.</string>
     <string name="restart_app_action" tools:ignore="MissingTranslation">Restart app</string>
+    <string name="search_filter_soundcloud">SoundCloud</string>
 </resources>
