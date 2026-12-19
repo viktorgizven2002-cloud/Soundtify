@@ -86,24 +86,26 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
         searchJob?.cancel()
         soundcloudJob?.cancel()
         // Typed again lately (back to a shorter text, a retyped word): the results of then, at once.
-        RecentSearches.get(query)?.let { cached ->
+        val cached = RecentSearches.get(query)
+        if (cached != null) {
             _results.value = Response.Success(cached)
             _songs.value = Response.Success(cached.songs)
-            return
+        } else {
+            _results.value = Response.Loading()
         }
-        _results.value = Response.Loading()
-        // SoundCloud must search independently: Spotify may fail, be rate-limited,
-        // or return no tracks. Its results must still appear in the same list.
+        // SoundCloud must run even when Spotify results are served from cache.
+        // Otherwise a cached Spotify-only response silently skips the external search.
         soundcloudJob = viewModelScope.launch(Dispatchers.IO) {
             val external = com.music.spotui.data.soundcloud.Soundcloud.search(query)
             if (this@SearchViewModel.query.trim().equals(query.trim(), ignoreCase = true)) {
-                val current = (_results.value as? Response.Success)?.data ?: SearchResults()
+                val current = (_results.value as? Response.Success)?.data ?: cached ?: SearchResults()
                 val merged = current.copy(songs = current.songs.filterNot { it.source == "soundcloud" } + external)
                 _results.value = Response.Success(merged)
                 _songs.value = Response.Success(merged.songs)
                 if (merged != SearchResults()) RecentSearches.put(query, merged)
             }
         }
+        if (cached != null) return
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             delay(300)
             var last: SearchResults? = null
