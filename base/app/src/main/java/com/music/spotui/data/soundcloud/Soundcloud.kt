@@ -114,16 +114,46 @@ object SoundcloudFavorites {
     val state = mutableStateMapOf<String, Boolean>()
 
     fun isSaved(url: String): Boolean {
-        val context = Graph.app
-        val saved = context.getSharedPreferences(PREFS, 0).getStringSet(KEY, emptySet()).orEmpty()
+        val saved = Graph.app.getSharedPreferences(PREFS, 0).getStringSet(KEY, emptySet()).orEmpty()
         return url in saved
     }
 
-    fun set(url: String, saved: Boolean) {
+    fun all(): List<SongsModel> {
+        val prefs = Graph.app.getSharedPreferences(PREFS, 0)
+        val urls = prefs.getStringSet(KEY, emptySet()).orEmpty()
+        return urls.mapNotNull { url ->
+            runCatching {
+                val data = org.json.JSONObject(prefs.getString("track_" + url.hashCode(), null) ?: return@mapNotNull null)
+                SongsModel(
+                    id = url.hashCode() and 0x7fffffff,
+                    title = data.optString("title"),
+                    album = "SoundCloud",
+                    singer = data.optString("artist"),
+                    coverUri = data.optString("cover"),
+                    url = url,
+                    durationMs = data.optInt("duration"),
+                    source = "soundcloud"
+                )
+            }.getOrNull()
+        }
+    }
+
+    fun set(song: SongsModel, saved: Boolean) {
         val prefs = Graph.app.getSharedPreferences(PREFS, 0)
         val values = prefs.getStringSet(KEY, emptySet()).orEmpty().toMutableSet()
-        if (saved) values.add(url) else values.remove(url)
+        if (saved) {
+            values.add(song.url)
+            val data = org.json.JSONObject()
+                .put("title", song.title)
+                .put("artist", song.singer)
+                .put("cover", song.coverUri)
+                .put("duration", song.durationMs)
+            prefs.edit().putString("track_" + song.url.hashCode(), data.toString()).apply()
+        } else {
+            values.remove(song.url)
+            prefs.edit().remove("track_" + song.url.hashCode()).apply()
+        }
         prefs.edit().putStringSet(KEY, values).apply()
-        state[url] = saved
+        state[song.url] = saved
     }
 }
