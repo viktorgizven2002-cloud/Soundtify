@@ -1065,17 +1065,21 @@ class Api constructor(
      * with [full] (a pull-to-refresh), every page is read.
      */
     suspend fun getLikedPage(full: Boolean = false): Flow<Response<ContextPageModel>> = flow {
-        fun page(tracks: List<SongsModel>, complete: Boolean) = ContextPageModel(
-            uri = "spotify:collection:tracks",
-            type = "liked",
-            name = context.getString(R.string.collection_liked_songs_title),
-            coverUri = "",
-            ownerName = ProfileCache.name.orEmpty(),
-            ownerAvatar = ProfileCache.imageUrl.orEmpty(),
-            metaLine = context.resources.getQuantityString(R.plurals.liked_songs_header_metadata_text, tracks.size, tracks.size),
-            tracks = tracks,
-            complete = complete,
-        )
+        fun page(tracks: List<SongsModel>, complete: Boolean): ContextPageModel {
+            val soundcloud = com.music.spotui.data.soundcloud.SoundcloudFavorites.all()
+            val combined = tracks + soundcloud.filterNot { external -> tracks.any { it.url == external.url } }
+            return ContextPageModel(
+                uri = "spotify:collection:tracks",
+                type = "liked",
+                name = context.getString(R.string.collection_liked_songs_title),
+                coverUri = "",
+                ownerName = ProfileCache.name.orEmpty(),
+                ownerAvatar = ProfileCache.imageUrl.orEmpty(),
+                metaLine = context.resources.getQuantityString(R.plurals.liked_songs_header_metadata_text, combined.size, combined.size),
+                tracks = combined,
+                complete = complete,
+            )
+        }
         if (LikedCache.tracks == null) LikedCache.tracks = withContext(Dispatchers.IO) { ScreenCache.liked.read() }
         LikedCache.tracks?.let { emit(Response.Success(page(it, true))) } ?: emit(Response.Loading())
         if (!ready()) { if (LikedCache.tracks == null) emit(Response.Error(notSignedIn())); return@flow }
