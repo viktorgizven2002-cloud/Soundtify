@@ -88,6 +88,7 @@ class SearchViewModel constructor(private val repository: AppRepository = Graph.
     fun setProvider(next: AudioProvider) {
         if (provider == next) return
         provider = next
+        filter = com.music.spotui.ui.screens.SearchFilter.Top
         if (query.isNotBlank()) search(query)
     }
 
