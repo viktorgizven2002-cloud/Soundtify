@@ -334,7 +334,7 @@ class ContextViewModel(
                         recent[key!!] = settled
                         val p = settled.data
                         if (p.complete) {
-                            if (warmedFor != p.uri) { warmedFor = p.uri; viewModelScope.launch { runCatching { com.music.spotui.extensions.ExtensionAudio.warm(p.tracks) } } }
+                            if (warmedFor != p.uri) { warmedFor = p.uri; viewModelScope.launch { runCatching { com.music.spotui.extensions.ExtensionAudio.warm(p.tracks.filter { it.source != "soundcloud" }) } } }
                             if (type == "playlist") com.music.spotui.data.api.PagePrefetch.refreshed(id, p)
                             if (savedChecked < 2) { savedChecked = 2; refreshSaved(p) }
                             return@launch
@@ -392,10 +392,10 @@ class ContextViewModel(
                         recent[key!!] = r
                         val p = r.data
                         // Its first songs are made ready, so a tap plays at once (an audio-source extension).
-                        if (warmedFor != p.uri) { warmedFor = p.uri; viewModelScope.launch { runCatching { com.music.spotui.extensions.ExtensionAudio.warm(p.tracks) } } }
+                        if (warmedFor != p.uri) { warmedFor = p.uri; viewModelScope.launch { runCatching { com.music.spotui.extensions.ExtensionAudio.warm(p.tracks.filter { it.source != "soundcloud" }) } } }
                         if (type == "playlist" && p.complete) com.music.spotui.data.api.PagePrefetch.refreshed(id, p)
                         // Picked while it was still loading: the queue the extensions play gets the rest.
-                        if (p.complete) viewModelScope.launch { runCatching { com.music.spotui.extensions.ExtensionAudio.listGrew(p.uri, playedSort.apply(p.tracks)) } }
+                        if (p.complete) viewModelScope.launch { runCatching { com.music.spotui.extensions.ExtensionAudio.listGrew(p.uri, playedSort.apply(p.tracks).filter { it.source != "soundcloud" }) } }
                         // Check saved state on the first page and again once complete.
                         if ((savedChecked == 0 && p.tracks.isNotEmpty()) || (p.complete && savedChecked < 2)) {
                             savedChecked = if (p.complete) 2 else 1
@@ -574,6 +574,13 @@ class ContextViewModel(
 
     fun play(p: ContextPageModel, song: SongsModel, sort: TrackOrder = TrackOrder(), forceOrder: Boolean = false) {
         playedSort = sort
+        if (song.source == "soundcloud") {
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { com.music.spotui.data.soundcloud.Soundcloud.play(song) }
+            }
+            state.updateSongState(song.coverUri, song.title, song.singer, true, song.id, 0, song.album)
+            return
+        }
         // Local files of the playlist (Spotify holds their tags only): one found on this device
         // plays from there, with the other such files of the list; one not found cannot play,
         // the next song that can does.
@@ -629,7 +636,7 @@ class ContextViewModel(
                 com.music.spotui.extensions.ExtensionAudio.playList(ordered, song, p.name, shuffle, p.uri, isLatest).also { played ->
                     // The list finished loading while the extension was asked for the picked song.
                     val whole = (_page.value as? Response.Success)?.data?.takeIf { it.uri == p.uri && it.complete && !p.complete }
-                    if (played && whole != null) com.music.spotui.extensions.ExtensionAudio.listGrew(p.uri, sort.apply(whole.tracks))
+                    if (played && whole != null) com.music.spotui.extensions.ExtensionAudio.listGrew(p.uri, sort.apply(whole.tracks).filter { it.source != "soundcloud" })
                 }
             }
             return
