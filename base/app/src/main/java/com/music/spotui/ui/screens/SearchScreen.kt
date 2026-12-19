@@ -629,7 +629,7 @@ fun SearchSongRow(
 
 com.music.spotui.ui.screens.AddButton(song = { song }, liked = isLiked, size = 22.dp) {
                     if (song.source == "soundcloud") {
-                        com.music.spotui.data.soundcloud.SoundcloudFavorites.set(song.url, !isLiked)
+                        com.music.spotui.data.soundcloud.SoundcloudFavorites.set(song, !isLiked)
                     } else {
                         // Spotify library, per track (not the now-playing like state).
                         com.music.spotui.di.SongPlayer.setTrackSaved(song.spotifyTrackId, !isLiked)
